@@ -43,6 +43,8 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private var stream: SCStream?
     private let queue = DispatchQueue(label: "veil.systemaudio", qos: .userInitiated)
     private var stoppedByUser = false
+    private var loggedFirstBuffer = false
+    private var loggedConversionFailure = false
 
     func start() async throws {
         stoppedByUser = false
@@ -74,12 +76,18 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, sb.isValid, let buffer = Self.pcmBuffer(from: sb) else { return }
+        guard type == .audio, sb.isValid else { return }
+        guard let buffer = Self.pcmBuffer(from: sb) else {
+            if !loggedConversionFailure { loggedConversionFailure = true; Log.info("system audio: could not convert sample buffer \(String(describing: sb.formatDescription))") }
+            return
+        }
+        if !loggedFirstBuffer { loggedFirstBuffer = true; Log.info("system audio: first buffer \(buffer.format)") }
         onBuffer?(buffer)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         self.stream = nil
+        Log.info("system audio stream stopped: \(error)")
         guard !stoppedByUser else { return }
         onError?(error)
         // Auto re-attach (display sleep / reconfiguration).
