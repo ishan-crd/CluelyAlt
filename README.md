@@ -17,7 +17,7 @@ The overlay is excluded from screen sharing and recordings, so other people on t
 | **Live insights** | A rolling topic and summary, plus 3–4 actions generated from the conversation (e.g. *Find where X is implemented*). |
 | **Ask AI ⌘↵** | Answers the latest question asked of you using the transcript, a screenshot and your repo. The first line is bold and safe to say out loud, followed by supporting bullets with `file:line` citations. |
 | **One-click actions** | What should I say? · Where is this in the code? · Brief me on my branch · Follow-up questions · Recap · Explain my screen |
-| **Auto-answer** | Optional. A small detector answers automatically when someone asks you a question. |
+| **Question detection** | When someone stops talking for about 0.8 s, Veil finalizes the sentence and checks it locally for a question, with no AI round-trip. If it is one, Veil answers automatically (you can turn this off). |
 | **Follow-ups and history** | Ask follow-ups inline and step back through earlier answers. |
 | **Sessions** | Each call's transcript and Q&A are saved as JSON in `~/Library/Application Support/Veil/Sessions`. |
 | **Automation** | `veil://ask?q=…`, `veil://action/branchBrief`, `veil://listen`, `veil://toggle`. These work from Raycast and Shortcuts. |
@@ -26,7 +26,7 @@ The overlay is excluded from screen sharing and recordings, so other people on t
 
 | | |
 |---|---|
-| ⌘ ↵ | Ask AI: what should I say? |
+| ⌘ ↵ | Catch the latest question (even mid-sentence) and answer it |
 | ⌘ \\ | Show / hide |
 | ⌘ ⇧ ↵ | Type a question |
 | ⌘ ⇧ L | Start / stop listening |
@@ -56,7 +56,7 @@ On first use macOS asks for these permissions:
 
 Open Settings from the ••• menu or the menu-bar icon.
 
-**Claude Code (default).** This needs no setup if `claude` is installed and logged in. Veil runs it headless and read-only inside your repo (it can read, grep, glob and run `git log/diff/show`). Usage counts against your Claude subscription. A typical code question returns its first words in about 2 s.
+**Claude Code (default).** This needs no setup if `claude` is installed and logged in. Veil runs it headless and read-only inside your repo (it can read, grep, glob and run `git log/diff/show`). Usage counts against your Claude subscription. Answers use Claude Sonnet 5.5 by default (Opus 5.5 and Haiku 5.5 are also selectable), and Live Insights use Haiku 5.5. A typical code question returns its first words in about 2 s.
 
 **CLIProxyAPI (subscription as an API).** Run [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) and log in with your Claude account. Then choose one of:
 - *Anthropic API / CLIProxy*, with base URL `http://localhost:8317` and the API key from your proxy config.
