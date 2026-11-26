@@ -82,7 +82,7 @@ struct CommandBar: View {
 
             Divider().frame(height: 18).overlay(Theme.hairline)
 
-            Button { model.run(action: .assist) } label: {
+            Button { model.assistNow() } label: {
                 HStack(spacing: 8) {
                     Text("Ask AI").font(Theme.font(14.5, .medium)).foregroundStyle(Theme.primary)
                     Shortcut(keys: ["⌘", "↵"])
@@ -237,6 +237,9 @@ struct InsightsPanel: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Actions").font(Theme.font(15, .semibold)).foregroundStyle(Theme.primary).padding(.bottom, 4)
+                if let q = model.detectedQuestion {
+                    ActionRow(icon: .emoji("💬"), label: "Answer: “\(q)”") { model.answer(question: q, auto: false) }
+                }
                 if let actions = model.insights?.actions, !actions.isEmpty {
                     ForEach(actions) { a in
                         ActionRow(icon: .emoji(a.icon), label: a.label) {

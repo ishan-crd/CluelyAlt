@@ -117,7 +117,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     @objc private func menuToggle() { toggleOverlay() }
     @objc private func menuListen() { AppModel.shared.toggleListening() }
-    @objc private func menuAssist() { ensureVisible(); AppModel.shared.run(action: .assist) }
+    @objc private func menuAssist() { ensureVisible(); AppModel.shared.assistNow() }
     @objc private func menuSettings() { showSettings() }
     @objc private func menuSessions() { NSWorkspace.shared.open(AppModel.sessionsDir) }
     @objc private func menuQuit() { NSApp.terminate(nil) }

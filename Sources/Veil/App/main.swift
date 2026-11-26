@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Automation hooks (Raycast, Shortcuts, scripts):
     ///   veil://ask?q=…   veil://action/assist|followUps|recap|screen|codeLookup|branchBrief
-    ///   veil://listen    veil://toggle    veil://settings
+    ///   veil://assist (same as ⌘↵)   veil://listen    veil://toggle    veil://settings
     func application(_ application: NSApplication, open urls: [URL]) {
         let wm = WindowManager.shared, model = AppModel.shared
         for url in urls where url.scheme == "veil" {
@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.ask(custom: comps?.queryItems?.first { $0.name == "q" }?.value ?? "")
             case "action":
                 if let a = Prompts.Action(rawValue: url.lastPathComponent) { wm.ensureVisible(); model.run(action: a) }
+            case "assist": wm.ensureVisible(); model.assistNow()
             case "listen": model.toggleListening()
             case "toggle": wm.toggleOverlay()
             case "settings": wm.showSettings()
@@ -39,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func registerHotKeys() {
         let hk = HotKeys.shared, wm = WindowManager.shared, model = AppModel.shared
-        hk.register(Shortcuts.assist) { wm.ensureVisible(); model.run(action: .assist) }
+        hk.register(Shortcuts.assist) { wm.ensureVisible(); model.assistNow() }
         hk.register(Shortcuts.toggle, alwaysOn: true) { wm.toggleOverlay() }
         hk.register(Shortcuts.type) { wm.focusInput() }
         hk.register(Shortcuts.listen, alwaysOn: true) { wm.ensureVisible(); model.toggleListening() }

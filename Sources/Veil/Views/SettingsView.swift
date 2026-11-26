@@ -31,12 +31,12 @@ private struct AISettings: View {
                 Section {
                     TextField("claude binary", text: $s.claudeBinary)
                     Picker("Model", selection: $s.claudeCodeModel) {
-                        Text("Sonnet (fast, recommended)").tag("sonnet")
-                        Text("Opus (deepest)").tag("opus")
-                        Text("Haiku (fastest)").tag("haiku")
+                        Text("Sonnet 5.5 (fast, recommended)").tag("sonnet")
+                        Text("Opus 5.5 (deepest, slower)").tag("opus")
+                        Text("Haiku 5.5 (fastest)").tag("haiku")
                     }
                 } footer: {
-                    Text("Runs your local Claude Code in read-only mode inside your repo, billed to your Claude subscription. Claude can search and read code and git history itself. Live insights use Haiku.")
+                    Text("Runs your local Claude Code in read-only mode inside your repo, billed to your Claude subscription. Claude can search and read code and git history itself. Live insights always use Haiku 5.5.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             case .anthropic:
@@ -162,7 +162,7 @@ private struct AudioSettings: View {
                 Toggle("Auto-answer when someone asks me a question", isOn: $s.autoAnswerQuestions)
                 Toggle("Attach a screenshot to ⌘↵ requests", isOn: $s.includeScreenshot)
             } footer: {
-                Text("Auto-answer runs a tiny question detector on each finished sentence from other participants.")
+                Text("When someone stops talking (~0.8s of silence) Veil finalizes the sentence and checks locally whether it was a question for you. ⌘↵ always grabs the latest question, even mid-sentence.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
