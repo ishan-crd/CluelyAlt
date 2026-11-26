@@ -59,6 +59,12 @@ final class AppModel: ObservableObject {
     @Published var exchanges: [Exchange] = []
     @Published var historyIndex: Int? = nil
 
+    // Question detection
+    @Published var detectedQuestion: String?
+    @Published var answeredQuestion: String?
+    private var utterance: [Speaker: String] = [:]
+    private var currentAnswerIsAuto = false
+
     // UI
     @Published var showTranscript = false
     @Published var showInput = false
@@ -91,6 +97,14 @@ final class AppModel: ObservableObject {
         }
         sysTranscriber.onText = { [weak self] text, final in
             Task { @MainActor in self?.handle(text: text, final: final, speaker: .them) }
+        }
+        micTranscriber.voiceThreshold = 0.08   // room noise on the mic
+        sysTranscriber.voiceThreshold = 0.03   // system audio is clean digital silence between phrases
+        sysTranscriber.onUtteranceEnd = { [weak self] in
+            Task { @MainActor in self?.utteranceEnded(.them) }
+        }
+        micTranscriber.onUtteranceEnd = { [weak self] in
+            Task { @MainActor in self?.utteranceEnded(.me) }
         }
         Task { await loadRepo() }
     }
@@ -224,6 +238,7 @@ final class AppModel: ObservableObject {
             partial[speaker] = nil
             guard !text.isEmpty else { return }
             if isEcho(text, speaker: speaker) { return }
+            utterance[speaker, default: ""] += (utterance[speaker]?.isEmpty == false ? " " : "") + text
             // Merge consecutive fragments from the same speaker within a few seconds into one line.
             if let last = transcript.last, last.speaker == speaker, Date().timeIntervalSince(last.time) < 4 {
                 transcript[transcript.count - 1].text += " " + text
@@ -231,7 +246,6 @@ final class AppModel: ObservableObject {
             } else {
                 transcript.append(TranscriptLine(speaker: speaker, text: text, time: Date()))
             }
-            if speaker == .them && settings.autoAnswerQuestions { detectQuestion() }
         } else {
             partial[speaker] = text
         }
@@ -241,6 +255,12 @@ final class AppModel: ObservableObject {
     /// duplicate recent system-audio lines, and replace "me" lines that turn out to be system audio.
     private func isEcho(_ text: String, speaker: Speaker) -> Bool {
         let words = Self.wordSet(text)
+        if speaker == .me && words.count < 3 {
+            // Short mic fragments while the other side is talking are almost always speaker bleed.
+            let themActive = !(partial[.them] ?? "").isEmpty
+                || transcript.last.map { $0.speaker == .them && Date().timeIntervalSince($0.time) < 3 } == true
+            return themActive
+        }
         guard words.count >= 3 else { return false }
         let recent = transcript.suffix(6).filter { Date().timeIntervalSince($0.time) < 12 }
         if speaker == .me {
@@ -317,17 +337,65 @@ final class AppModel: ObservableObject {
 
     // MARK: Question detection (auto-answer)
 
-    private var detectTask: Task<Void, Never>?
-    private func detectQuestion() {
-        guard !isAnswering, detectTask == nil else { return }
-        let text = transcriptText(limit: 1_500)
-        let client = self.client
-        detectTask = Task {
-            defer { Task { @MainActor in self.detectTask = nil } }
-            let req = LLMRequest(system: Prompts.questionDetector, turns: [ChatTurn(role: .user, text: text)], fast: true, maxTokens: 3)
-            guard let r = try? await client.complete(req), r.uppercased().contains("YES") else { return }
-            await MainActor.run { if !self.isAnswering { self.run(action: .assist) } }
+    /// Called ~0.8s after a speaker goes quiet. The recognizer has just been forced to finalize,
+    /// so give the final results a moment to land, then check whether they asked the user something.
+    private func utteranceEnded(_ speaker: Speaker) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            let text = utterance[speaker]?.trimmingCharacters(in: .whitespaces) ?? ""
+            utterance[speaker] = nil
+            guard speaker == .them, !text.isEmpty, let q = QuestionDetector.extract(from: text) else { return }
+            if let answered = answeredQuestion, QuestionDetector.same(answered, q) { return }
+            detectedQuestion = q
+            Log.info("question detected: \(q)")
+            if settings.autoAnswerQuestions && (!isAnswering || currentAnswerIsAuto) {
+                answer(question: q, auto: true)
+            }
         }
+    }
+
+    /// ⌘↵: finalize whatever is being said right now, then answer the latest question (or assist generally).
+    func assistNow() {
+        Task {
+            if isListening {
+                responseLabel = "Listening for the question…"
+                responseText = ""; responseError = nil; isAnswering = true; responseStatus = "Catching the question"
+                await withTaskGroup(of: Void.self) { g in
+                    g.addTask { await self.micTranscriber.flush() }
+                    g.addTask { await self.sysTranscriber.flush() }
+                }
+                try? await Task.sleep(for: .milliseconds(350))
+                if let text = utterance[.them], let q = QuestionDetector.extract(from: text) {
+                    utterance[.them] = nil
+                    detectedQuestion = q
+                }
+            }
+            if let q = latestQuestion() {
+                answer(question: q, auto: false, wantsScreen: settings.includeScreenshot)
+            } else {
+                run(action: .assist)
+            }
+        }
+    }
+
+    /// The most recent question asked of the user in the last ~2 minutes.
+    private func latestQuestion() -> String? {
+        if let q = detectedQuestion { return q }
+        for line in transcript.reversed() where Date().timeIntervalSince(line.time) < 120 {
+            guard line.speaker == .them else { continue }
+            if let q = QuestionDetector.extract(from: line.text) { return q }
+        }
+        return nil
+    }
+
+    func answer(question q: String, auto: Bool, wantsScreen: Bool? = nil) {
+        answeredQuestion = q
+        detectedQuestion = nil
+        let screen = wantsScreen ?? (settings.includeScreenshot && QuestionDetector.mentionsScreen(q))
+        ask(label: q,
+            instruction: "I was just asked: \"\(q)\"\nGive me the answer to say. Use the transcript for context; if it's about code, ground it in the repository.",
+            wantsScreen: screen)
+        currentAnswerIsAuto = auto
     }
 
     // MARK: Answers
@@ -340,12 +408,12 @@ final class AppModel: ObservableObject {
     func ask(custom question: String) {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { run(action: .assist); return }
-        let mentionsScreen = q.range(of: #"\b(screen|this|here|see|shown|showing|page|error)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-        ask(label: q, instruction: q, wantsScreen: settings.includeScreenshot && mentionsScreen)
+        ask(label: q, instruction: q, wantsScreen: settings.includeScreenshot && QuestionDetector.mentionsScreen(q))
     }
 
     func ask(label: String, instruction: String, wantsScreen: Bool) {
         answerTask?.cancel()
+        currentAnswerIsAuto = false
         historyIndex = nil
         responseLabel = label
         responseText = ""
@@ -432,6 +500,9 @@ final class AppModel: ObservableObject {
         partial = [:]
         insights = nil
         lastInsightsCount = 0
+        detectedQuestion = nil
+        answeredQuestion = nil
+        utterance = [:]
         flash("Session cleared")
     }
 

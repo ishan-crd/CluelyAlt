@@ -66,7 +66,7 @@ final class Settings: ObservableObject {
         captureMic = b("captureMic", true)
         includeScreenshot = b("includeScreenshot", true)
         liveInsights = b("liveInsights", true)
-        autoAnswerQuestions = b("autoAnswerQuestions", false)
+        autoAnswerQuestions = b("autoAnswerQuestions", true)
         hideFromCapture = b("hideFromCapture", true)
         panelOpacity = d.object(forKey: "panelOpacity") == nil ? 0.82 : d.double(forKey: "panelOpacity")
         localeID = s("localeID", Locale.current.identifier)
