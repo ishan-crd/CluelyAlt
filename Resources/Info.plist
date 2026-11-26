@@ -12,6 +12,13 @@
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>app.veil.Veil</string>
+            <key>CFBundleURLSchemes</key><array><string>veil</string></array>
+        </dict>
+    </array>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>Veil transcribes your side of the conversation on-device.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Veil transcribes meetings on-device.</string>

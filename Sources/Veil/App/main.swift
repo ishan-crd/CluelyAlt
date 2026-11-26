@@ -14,6 +14,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Automation hooks (Raycast, Shortcuts, scripts):
+    ///   veil://ask?q=…   veil://action/assist|followUps|recap|screen|codeLookup|branchBrief
+    ///   veil://listen    veil://toggle    veil://settings
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let wm = WindowManager.shared, model = AppModel.shared
+        for url in urls where url.scheme == "veil" {
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            switch url.host {
+            case "ask":
+                wm.ensureVisible()
+                model.ask(custom: comps?.queryItems?.first { $0.name == "q" }?.value ?? "")
+            case "action":
+                if let a = Prompts.Action(rawValue: url.lastPathComponent) { wm.ensureVisible(); model.run(action: a) }
+            case "listen": model.toggleListening()
+            case "toggle": wm.toggleOverlay()
+            case "settings": wm.showSettings()
+            default: break
+            }
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     private func registerHotKeys() {
