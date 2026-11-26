@@ -8,6 +8,15 @@ enum Speaker: String, Codable { case me, them }
 final class LiveTranscriber: @unchecked Sendable {
     let speaker: Speaker
     var onText: (@Sendable (_ text: String, _ isFinal: Bool) -> Void)?
+    /// Fired when the speaker has been silent long enough that the utterance is over.
+    var onUtteranceEnd: (@Sendable () -> Void)?
+
+    // Voice-activity endpointing: finalize the transcript as soon as the speaker pauses,
+    // instead of waiting for the recognizer to decide on its own.
+    private var lastVoice = Date.distantPast
+    private var speechPending = false
+    private let silenceToEnd: TimeInterval = 0.8
+    var voiceThreshold: Float = 0.06
 
     private var analyzer: SpeechAnalyzer?
     private var transcriber: SpeechTranscriber?
@@ -85,6 +94,27 @@ final class LiveTranscriber: @unchecked Sendable {
         guard let continuation, let target = targetFormat else { return }
         guard let converted = convert(buffer, to: target) else { return }
         continuation.yield(AnalyzerInput(buffer: converted))
+
+        let now = Date()
+        if AudioLevel.rms(buffer) > voiceThreshold {
+            lastVoice = now
+            speechPending = true
+        } else if speechPending && now.timeIntervalSince(lastVoice) > silenceToEnd {
+            speechPending = false
+            flushAsync(notify: true)
+        }
+    }
+
+    /// Forces the recognizer to turn everything heard so far into final results.
+    func flush() async {
+        try? await analyzer?.finalize(through: nil)
+    }
+
+    private func flushAsync(notify: Bool) {
+        Task { [weak self] in
+            await self?.flush()
+            if notify { self?.onUtteranceEnd?() }
+        }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, to target: AVAudioFormat) -> AVAudioPCMBuffer? {
