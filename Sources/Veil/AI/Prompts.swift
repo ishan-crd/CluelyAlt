@@ -39,6 +39,8 @@ enum Prompts {
 
     static let insightsSystem = """
     You write live meeting notes for one participant ("Me") while the call is happening. \
+    In the transcript, "Them:" lines are spoken by OTHER participants and "Me:" lines by the user. \
+    Attribute carefully: a question on a "Them:" line was asked of the user ("They asked…"), never by the user. \
     Return ONLY a JSON object, no prose, no code fences:
     {"title": "3-6 word topic of the current discussion",
      "points": ["2-4 very short bullets of what has been discussed, most recent last; say 'You' for Me"],
