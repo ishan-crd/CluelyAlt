@@ -5,7 +5,7 @@ import AppKit
 final class HotKeys {
     static let shared = HotKeys()
     private var handlers: [UInt32: () -> Void] = [:]
-    private var refs: [EventHotKeyRef] = []
+    private var entries: [(id: UInt32, binding: Binding, alwaysOn: Bool, ref: EventHotKeyRef?)] = []
     private var nextID: UInt32 = 1
     private var installed = false
 
@@ -16,23 +16,32 @@ final class HotKeys {
         let title: String
     }
 
-    func register(_ b: Binding, action: @escaping () -> Void) {
+    /// `alwaysOn` shortcuts stay registered while Veil is hidden; the rest are released so apps get
+    /// their keys back (e.g. ⌘↵ to send in Slack) whenever the overlay is hidden.
+    func register(_ b: Binding, alwaysOn: Bool = false, action: @escaping () -> Void) {
         installIfNeeded()
         let id = nextID; nextID += 1
-        var ref: EventHotKeyRef?
-        let hkID = EventHotKeyID(signature: OSType(0x5645494C), id: id) // 'VEIL'
-        let status = RegisterEventHotKey(UInt32(b.key), UInt32(b.modifiers), hkID, GetApplicationEventTarget(), 0, &ref)
-        if status == noErr, let ref {
-            refs.append(ref)
-            handlers[id] = action
-        } else {
-            NSLog("Veil: could not register hotkey \(b.display) (\(status))")
+        handlers[id] = action
+        entries.append((id, b, alwaysOn, attach(b, id: id)))
+    }
+
+    func setActive(_ active: Bool) {
+        for i in entries.indices where !entries[i].alwaysOn {
+            if active, entries[i].ref == nil {
+                entries[i].ref = attach(entries[i].binding, id: entries[i].id)
+            } else if !active, let ref = entries[i].ref {
+                UnregisterEventHotKey(ref)
+                entries[i].ref = nil
+            }
         }
     }
 
-    func unregisterAll() {
-        refs.forEach { UnregisterEventHotKey($0) }
-        refs.removeAll(); handlers.removeAll()
+    private func attach(_ b: Binding, id: UInt32) -> EventHotKeyRef? {
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: OSType(0x5645494C), id: id) // 'VEIL'
+        let status = RegisterEventHotKey(UInt32(b.key), UInt32(b.modifiers), hkID, GetApplicationEventTarget(), 0, &ref)
+        if status != noErr { Log.info("could not register hotkey \(b.display) (\(status))") }
+        return ref
     }
 
     private func installIfNeeded() {

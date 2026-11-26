@@ -32,6 +32,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     func showOverlay() {
         visible = true
+        HotKeys.shared.setActive(true)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.14; panel.animator().alphaValue = 1 }
@@ -39,6 +40,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     func hideOverlay() {
         visible = false
+        HotKeys.shared.setActive(false)
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.12; panel.animator().alphaValue = 0 }) {
             Task { @MainActor in if !self.visible { self.panel.orderOut(nil) } }
         }

@@ -40,9 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func registerHotKeys() {
         let hk = HotKeys.shared, wm = WindowManager.shared, model = AppModel.shared
         hk.register(Shortcuts.assist) { wm.ensureVisible(); model.run(action: .assist) }
-        hk.register(Shortcuts.toggle) { wm.toggleOverlay() }
+        hk.register(Shortcuts.toggle, alwaysOn: true) { wm.toggleOverlay() }
         hk.register(Shortcuts.type) { wm.focusInput() }
-        hk.register(Shortcuts.listen) { wm.ensureVisible(); model.toggleListening() }
+        hk.register(Shortcuts.listen, alwaysOn: true) { wm.ensureVisible(); model.toggleListening() }
         hk.register(Shortcuts.code) { wm.ensureVisible(); model.run(action: .codeLookup) }
         hk.register(Shortcuts.clear) { model.resetSession() }
         hk.register(Shortcuts.clickThrough) { wm.toggleClickThrough() }
