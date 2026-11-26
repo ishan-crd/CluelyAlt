@@ -47,6 +47,7 @@ final class Settings: ObservableObject {
     @Published var openaiKey: String { didSet { Keychain.set(openaiKey, for: "openaiKey") } }
 
     private init() {
+        let d = UserDefaults.standard
         func s(_ k: String, _ def: String) -> String { d.string(forKey: k) ?? def }
         func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) == nil ? def : d.bool(forKey: k) }
         provider = ProviderKind(rawValue: s("provider", "claude-code")) ?? .claudeCode
