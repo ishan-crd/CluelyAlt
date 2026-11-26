@@ -160,7 +160,10 @@ final class AppModel: ObservableObject {
                         Task { @MainActor in self?.pushLevel(l) }
                     }
                     try mic.start()
-                } catch { problems.append("Mic: \(error.localizedDescription)") }
+                } catch {
+                    Log.info("mic start failed: \(error)")
+                    problems.append("Mic: \(error.localizedDescription)")
+                }
             } else {
                 problems.append("Microphone access denied (System Settings → Privacy → Microphone)")
             }
@@ -174,8 +177,11 @@ final class AppModel: ObservableObject {
                     Task { @MainActor in self?.pushLevel(l) }
                 }
                 try await system.start()
+                Log.info("system audio capture started")
             } catch {
-                problems.append("System audio needs Screen & System Audio Recording permission")
+                Log.info("system audio start failed: \(error)")
+                if (error as NSError).code == -3801 { Permissions.requestScreenCapture() }
+                problems.append("System audio: \(error.localizedDescription) — allow Veil in System Settings → Privacy & Security → Screen & System Audio Recording")
             }
         }
 
@@ -217,6 +223,7 @@ final class AppModel: ObservableObject {
         if final {
             partial[speaker] = nil
             guard !text.isEmpty else { return }
+            if isEcho(text, speaker: speaker) { return }
             // Merge consecutive fragments from the same speaker within a few seconds into one line.
             if let last = transcript.last, last.speaker == speaker, Date().timeIntervalSince(last.time) < 4 {
                 transcript[transcript.count - 1].text += " " + text
@@ -228,6 +235,32 @@ final class AppModel: ObservableObject {
         } else {
             partial[speaker] = text
         }
+    }
+
+    /// With speakers (no headphones) the mic hears the other participants too. Drop "me" lines that
+    /// duplicate recent system-audio lines, and replace "me" lines that turn out to be system audio.
+    private func isEcho(_ text: String, speaker: Speaker) -> Bool {
+        let words = Self.wordSet(text)
+        guard words.count >= 3 else { return false }
+        let recent = transcript.suffix(6).filter { Date().timeIntervalSince($0.time) < 12 }
+        if speaker == .me {
+            let theirs = recent.filter { $0.speaker == .them }.map(\.text) + [partial[.them] ?? ""]
+            return theirs.contains { Self.similarity(words, Self.wordSet($0)) > 0.5 }
+        }
+        transcript.removeAll { line in
+            line.speaker == .me && Date().timeIntervalSince(line.time) < 12
+                && Self.similarity(words, Self.wordSet(line.text)) > 0.5
+        }
+        return false
+    }
+
+    private static func wordSet(_ s: String) -> Set<String> {
+        Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+    }
+
+    private static func similarity(_ a: Set<String>, _ b: Set<String>) -> Double {
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        return Double(a.intersection(b).count) / Double(min(a.count, b.count))
     }
 
     func transcriptText(limit: Int = 14_000) -> String {
